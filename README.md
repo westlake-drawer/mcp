@@ -156,7 +156,6 @@ npm run build && npm test
 ## Known limitations
 
 - **Metadata, not full text.** The catalog describes resources; it does not index what is inside the PDFs yet.
-- **`paths.json` is not published on the origin yet** (the site build only syncs it to `mcp/data/`). The server uses its bundled copy until then — `doctor` says so explicitly.
 - **Catalog size is small.** It grows with the Westlake Drawer project; expect honest "not found" answers for topics nobody has written up yet.
 - **Setup covers four clients.** Clients without a public config-path convention get a paste-ready JSON block instead.
 

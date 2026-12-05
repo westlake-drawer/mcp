@@ -28,28 +28,7 @@ containing the two files to run fully offline.
 | File | Status |
 | --- | --- |
 | `search-index.json` | ✅ live at the origin (built into the site from `static/`) |
-| `paths.json` | ⚠️ **not published yet** — the site build only syncs it to `mcp/data/`, which is not deployed |
-
-Until `paths.json` is published, the server automatically falls back to the
-bundled snapshot for paths (reported as `source: "bundled"` in `refresh_cache`
-and visible in `doctor`). Search still works remotely.
-
-### One-line fix on the site side
-
-In the site repository, make `mcp/sync.mjs` also copy the paths file into
-`static/`, so it ships with the deployed build:
-
-```js
-// mcp/sync.mjs — add after the existing copyFile calls:
-await copyFile(
-  path.join(root, 'src', 'data', 'paths.json'),
-  path.join(root, 'static', 'paths.json'),
-);
-```
-
-Once deployed, `/paths.json` is live on both GitHub Pages and the mirror, and
-the MCP picks it up on its next cache refresh (or immediately via the
-`refresh_cache` tool).
+| `paths.json` | ✅ live at the origin (the site build copies it to `static/`) |
 
 ## Resolution order and caching
 

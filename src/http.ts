@@ -1,7 +1,16 @@
 import {createServer as createHttpServer, type IncomingMessage, type Server} from 'node:http';
+import {webcrypto} from 'node:crypto';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type {Catalog} from './catalog.js';
 import {createServer} from './server.js';
+
+// Node 18 does not expose WebCrypto on globalThis, but the MCP SDK's HTTP
+// transport relies on it (crypto.randomUUID). Polyfill it; this is a no-op
+// on Node 20+ where globalThis.crypto already exists.
+const globalWithCrypto = globalThis as typeof globalThis & {crypto?: unknown};
+if (globalWithCrypto.crypto === undefined) {
+  globalWithCrypto.crypto = webcrypto;
+}
 
 export interface HttpServerOptions {
   catalog: Catalog;

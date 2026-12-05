@@ -26,6 +26,12 @@ package: `westlake-drawer-mcp`.
   MCP client↔server integration, HTTP transport.
 - GitHub Actions CI (Node 18/20/24) and a release workflow skeleton.
 
+### Fixed
+
+- Streamable HTTP mode works on Node 18 (the SDK's HTTP transport needs
+  `globalThis.crypto`, which Node 18 does not expose; a webcrypto polyfill is
+  installed when missing).
+
 ### Changed
 
 - **Search quality**: field-weighted scoring (title > course > subject >

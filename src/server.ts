@@ -19,7 +19,7 @@ export function createServer(context: ServerContext): McpServer {
     {name: SERVER_NAME, version: getVersion()},
     {
       instructions: [
-        'Westlake Drawer MCP indexes open course notes and tools from Westlake University students.',
+        'Westlake Knowledge MCP serves the Westlake Drawer catalog: open course notes and tools from Westlake University students.',
         'It answers WHERE TO LOOK, not what the material says: use the tools to find resources, then open the returned URLs for content.',
         'Start with search_resources; use get_learning_path for goal-oriented routes; both English and Chinese queries work.',
         'Do not invent resources that are not in the index.',

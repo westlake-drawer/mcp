@@ -1,7 +1,7 @@
 {
   "name": "westlake-drawer-mcp",
-  "version": "0.2.0",
-  "description": "Westlake Drawer MCP - give your AI agent the Westlake Drawer resource index and curated learning paths. Answers where to look, not what the material says.",
+  "version": "0.2.1",
+  "description": "Westlake Knowledge MCP - knowledge infrastructure for AI agents. Serves the Westlake Drawer resource index and curated learning paths over MCP. Answers where to look, not what the material says.",
   "type": "module",
   "license": "MIT",
   "author": "Westlake Drawer contributors",
@@ -34,9 +34,10 @@
   },
   "files": [
     "dist",
+    "!dist/*.mcpb",
     "data",
     "README.md",
-    "README.zh-CN.md",
+    "README_zh.md",
     "CHANGELOG.md"
   ],
   "scripts": {
@@ -44,6 +45,7 @@
     "watch": "tsc -p tsconfig.json --watch",
     "test": "tsx --test tests/*.test.ts",
     "lint": "tsc -p tsconfig.json --noEmit && eslint src tests",
+    "mcpb": "node scripts/build-mcpb.mjs",
     "doctor": "node dist/cli.js doctor",
     "prepublishOnly": "npm run lint && npm run build && npm run test"
   },
@@ -52,7 +54,9 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
     "@types/node": "^22.12.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

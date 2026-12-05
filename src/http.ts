@@ -36,6 +36,17 @@ const MAX_BODY_BYTES = 1024 * 1024;
 export async function startHttpServer(options: HttpServerOptions): Promise<RunningHttpServer> {
   const {catalog, siteOrigin, port, host, token} = options;
 
+  // Safety guard: never expose an unauthenticated MCP endpoint beyond the
+  // loopback interface. Binding 0.0.0.0 without a token is almost always a
+  // mistake; require an explicit bearer token instead.
+  if (!isLoopbackHost(host) && !token) {
+    throw new Error(
+      `refusing to bind ${host} without authentication: pass --token <secret> ` +
+        `to expose the endpoint beyond your machine, or use 127.0.0.1 for local use`,
+    );
+  }
+
+
   const httpServer: Server = createHttpServer((request, response) => {
     const url = request.url ?? '/';
     if (url.split('?')[0] !== '/mcp') {
@@ -98,6 +109,11 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
 function isAuthorized(request: IncomingMessage, token: string): boolean {
   const header = request.headers.authorization;
   return typeof header === 'string' && header === `Bearer ${token}`;
+}
+
+function isLoopbackHost(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1';
 }
 
 function readBody(request: IncomingMessage): Promise<string> {

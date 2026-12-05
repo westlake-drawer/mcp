@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Westlake Drawer MCP - command line entry.
+ * Westlake Knowledge MCP (package: westlake-drawer-mcp) - command line entry.
  *
  *   westlake-drawer-mcp              Run the MCP server on stdio (default).
  *   westlake-drawer-mcp --http       Run a stateless Streamable HTTP endpoint at /mcp.
@@ -13,31 +13,39 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {Catalog} from './catalog.js';
 import {DEFAULT_DATA_ORIGIN, loadConfig, type ResolvedConfig} from './config.js';
 import {startHttpServer} from './http.js';
+import {formatSetupReport, runSetup} from './setup.js';
 import {createServer} from './server.js';
 import {getVersion} from './version.js';
 
 interface CliArgs {
-  mode: 'stdio' | 'http' | 'doctor';
+  mode: 'stdio' | 'http' | 'doctor' | 'setup';
   http: boolean;
   port: number;
   host: string;
   token?: string;
+  dryRun: boolean;
+  force: boolean;
   help: boolean;
   version: boolean;
 }
 
-const HELP = `Westlake Drawer MCP v${getVersion()}
+const HELP = `Westlake Knowledge MCP (package: westlake-drawer-mcp) v${getVersion()}
 
-Give your AI agent the Westlake Drawer resource index and curated learning paths.
+Give your AI agent knowledge tools: the Westlake Drawer resource index and
+curated learning paths. It answers WHERE TO LOOK, not what the material says.
 
 Usage:
   westlake-drawer-mcp [serve]        Run on stdio (default; what MCP clients launch).
+  westlake-drawer-mcp setup          Auto-register into detected MCP clients
+                                     (Claude Desktop, Claude Code, Codex, OpenCode).
   westlake-drawer-mcp --http         Serve stateless Streamable HTTP at /mcp.
   westlake-drawer-mcp doctor         Check configuration and data source health.
 
 Options:
+  --dry-run       setup: show what would be written, change nothing
+  --force         setup: overwrite existing entries with different settings
   --port <n>      HTTP port (default 8787)
-  --host <addr>   HTTP bind address (default 127.0.0.1)
+  --host <addr>   HTTP bind address (default 127.0.0.1; non-loopback requires --token)
   --token <t>     Require 'Authorization: Bearer <t>' in HTTP mode
   --version       Print version
   --help          This help
@@ -54,12 +62,27 @@ Environment:
 `;
 
 function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = {mode: 'stdio', http: false, port: 8787, host: '127.0.0.1', help: false, version: false};
+  const args: CliArgs = {
+    mode: 'stdio',
+    http: false,
+    port: 8787,
+    host: '127.0.0.1',
+    dryRun: false,
+    force: false,
+    help: false,
+    version: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     switch (arg) {
       case '--http':
         args.http = true;
+        break;
+      case '--dry-run':
+        args.dryRun = true;
+        break;
+      case '--force':
+        args.force = true;
         break;
       case '--port': {
         const value = Number(argv[++i]);
@@ -84,6 +107,9 @@ function parseArgs(argv: string[]): CliArgs {
         break;
       case 'doctor':
         args.mode = 'doctor';
+        break;
+      case 'setup':
+        args.mode = 'setup';
         break;
       default:
         throw new Error(`unknown argument: ${arg} (see --help)`);
@@ -123,7 +149,7 @@ async function runHttp(config: ResolvedConfig, args: CliArgs): Promise<void> {
 }
 
 async function runDoctor(config: ResolvedConfig): Promise<void> {
-  process.stdout.write(`Westlake Drawer MCP v${getVersion()} doctor\n\n`);
+  process.stdout.write(`Westlake Knowledge MCP v${getVersion()} doctor\n\n`);
   process.stdout.write(`data origin : ${config.dataDir ? `(local dir) ${config.dataDir}` : config.origin}\n`);
   process.stdout.write(`cache dir   : ${config.cacheDir}\n`);
   process.stdout.write(`ttl         : ${config.ttlSeconds}s\n`);
@@ -172,6 +198,14 @@ function log(config: ResolvedConfig, message: string): void {
   }
 }
 
+async function runSetupCommand(args: CliArgs): Promise<void> {
+  if (args.dryRun) {
+    process.stdout.write('Dry run - nothing will be written.\n');
+  }
+  const report = runSetup({dryRun: args.dryRun, force: args.force, log: (line) => process.stdout.write(`${line}\n`)});
+  formatSetupReport(report, (line) => process.stdout.write(`${line}\n`));
+}
+
 async function main(): Promise<void> {
   let args: CliArgs;
   try {
@@ -185,13 +219,14 @@ async function main(): Promise<void> {
     return;
   }
   if (args.version) {
-    process.stdout.write(`westlake-drawer-mcp v${getVersion()}\n`);
+    process.stdout.write(`Westlake Knowledge MCP v${getVersion()} (package: westlake-drawer-mcp)\n`);
     return;
   }
 
   const config = loadConfig();
   if (args.mode === 'doctor') return runDoctor(config);
   if (args.mode === 'http') return runHttp(config, args);
+  if (args.mode === 'setup') return runSetupCommand(args);
   return runStdio(config);
 }
 

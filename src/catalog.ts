@@ -12,6 +12,20 @@ import {
   validateSearchIndex,
 } from './schema.js';
 
+/**
+ * Directory of the running module. In the esbuild CJS bundle import.meta is
+ * empty, so fall back to the executed script path (works for stdio usage,
+ * which is the only mode that reads the bundled snapshot).
+ */
+function moduleDir(): string {
+  try {
+    return path.dirname(fileURLToPath(import.meta.url));
+  } catch {
+    const script = process.argv[1];
+    return script ? path.dirname(path.resolve(script)) : process.cwd();
+  }
+}
+
 export type FileSource = 'remote' | 'cache' | 'bundled' | 'dir';
 
 export interface FileReport {
@@ -283,8 +297,8 @@ export class Catalog {
 
   private bundledDirCandidates(): string[] {
     if (this.bundledDir) return [this.bundledDir];
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    // dist/catalog.js -> <pkg>/data ; src/catalog.ts (tsx) -> <repo>/data
+    const here = moduleDir();
+    // dist/catalog.js -> <pkg>/data ; src/catalog.ts (tsx) -> <repo>/data ; mcpb server/ -> <bundle>/data
     return [path.resolve(here, '..', 'data'), path.resolve(here, '..', '..', 'data')];
   }
 

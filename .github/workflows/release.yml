@@ -1,21 +1,25 @@
 name: Release
 
-# Publishes the npm package when a version tag is pushed.
-# Prerequisite (one-time): enable Trusted Publishing for the package on
-# npmjs.com (package settings -> Publishing), pointing at this workflow.
-# Until then, replace the OIDC block below with NPM_TOKEN auth.
+# Publishes the npm package and a GitHub Release (with the .mcpb asset) when a
+# version tag is pushed.
+#
+# npm publishing uses Trusted Publishing (OIDC). One-time setup:
+#   1. npmjs.com -> package settings -> add a trusted publisher pointing at
+#      this repository and workflow file, OR
+#   2. add NPM_TOKEN (automation token) as a repository secret.
+# If neither is configured, the npm publish step is skipped with a notice and
+# the GitHub Release is still created.
 
 on:
   push:
     tags: ["v*"]
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
     permissions:
       id-token: write # npm provenance via OIDC trusted publishing
-      contents: write # create the GitHub release
-    environment: npm
+      contents: write # create the GitHub release and upload assets
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -34,7 +38,22 @@ jobs:
             echo "tag ${{ github.ref }} does not match package version $VERSION" >&2
             exit 1
           fi
-      - run: npm publish --provenance --access public
+      - name: Build MCPB bundle
+        run: npm run mcpb
+      - name: Check npm publish credentials
+        id: creds
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NPM_TOKEN secret is not set; skipping npm publish (configure a trusted publisher or the secret to enable it)"
+          fi
+      - name: Publish to npm
+        if: steps.creds.outputs.configured == 'true'
+        run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Create GitHub release
@@ -42,3 +61,4 @@ jobs:
         with:
           body_path: CHANGELOG.md
           generate_release_notes: true
+          files: dist/*.mcpb

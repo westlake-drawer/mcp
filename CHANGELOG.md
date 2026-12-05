@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.1 — 2026-12-05
+
+### Changed
+
+- **Product renamed to Westlake Knowledge MCP** (brand: Westlake Knowledge). The
+  GitHub repository (`westlake-drawer/mcp`), npm package (`westlake-drawer-mcp`),
+  server key (`westlake-drawer`), and MCP Registry name
+  (`io.github.westlake-drawer/mcp`) are unchanged — existing setups keep working.
+
+### Added
+
+- **One-click install for Claude Desktop**: a `.mcpb` bundle (MCP Bundle spec 0.3)
+  is built by `npm run mcpb` and attached to GitHub Releases. Users double-click
+  the file and hit Install — no Node.js, no JSON editing. The bundle carries a
+  self-contained server build and an offline data snapshot, and is smoke-tested
+  during the build.
+- **`setup` command**: `npx -y westlake-drawer-mcp setup` auto-registers the
+  server into detected clients (Claude Desktop, Claude Code, Codex, OpenCode).
+  Every modified file is backed up (`*.bak-wdkmcp`), other entries are never
+  touched, existing entries are skipped unless `--force` is given, and
+  `--dry-run` previews everything. On Windows the cmd-wrapper form is written
+  automatically. Undetected clients get a manual-paste JSON in the report.
+- Detailed installation guides for every supported client (Claude Desktop,
+  Claude Code, Codex, OpenCode, Zcode, DeepSeek/DSH, Workbuddy, generic MCP
+  clients), with Windows cmd-wrapper instructions: [docs/installation.md](docs/installation.md) /
+  [docs/installation_zh.md](docs/installation_zh.md).
+- Bilingual README cross-links (English ↔ 简体中文).
+
+### Fixed
+
+- **Security**: HTTP mode now refuses to bind a non-loopback address
+  (e.g. `--host 0.0.0.0`) without `--token`; an unauthenticated endpoint can no
+  longer be exposed beyond the local machine by accident.
+
 ## 0.2.0 — 2026-12-05
 
 First standalone release. The MCP server moves out of the

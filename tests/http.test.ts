@@ -86,6 +86,28 @@ test('HTTP mode enforces bearer tokens when configured', async () => {
   }
 });
 
+test('refuses to bind a public interface without a token', async () => {
+  const dir = await makeDataDir();
+  try {
+    const catalog = new Catalog({dataDir: dir, quiet: true});
+    await assert.rejects(
+      startHttpServer({catalog, siteOrigin: 'https://site.test', port: 0, host: '0.0.0.0'}),
+      /refusing to bind/,
+    );
+    // Same bind with a token is allowed.
+    const running = await startHttpServer({
+      catalog,
+      siteOrigin: 'https://site.test',
+      port: 0,
+      host: '0.0.0.0',
+      token: 's3cret',
+    });
+    await running.close();
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
 test('unknown paths return 404 with a hint', async () => {
   const dir = await makeDataDir();
   try {

@@ -1,5 +1,5 @@
 /**
- * Westlake Drawer MCP - library entry.
+ * Westlake Knowledge MCP (package: westlake-drawer-mcp) - library entry.
  *
  * Embedders can reuse the catalog and server factory:
  *

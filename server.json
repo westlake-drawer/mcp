@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.westlake-drawer/mcp",
-  "title": "Westlake Drawer MCP",
-  "description": "Gives AI agents the Westlake Drawer resource index and curated learning paths: open course notes and tools from Westlake University students. Answers where to look, not what the material says.",
-  "version": "0.2.0",
+  "title": "Westlake Knowledge MCP",
+  "description": "Knowledge infrastructure for AI agents: the Westlake Drawer resource index and curated learning paths over MCP. Answers where to look, not what the material says.",
+  "version": "0.2.1",
   "homepage": "https://westlake-drawer.github.io/explore/assistants/",
   "repository": {
     "url": "https://github.com/westlake-drawer/mcp",
@@ -24,7 +24,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "westlake-drawer-mcp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "transport": {
         "type": "stdio"
       }

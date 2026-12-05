@@ -1,0 +1,61 @@
+{
+  "name": "westlake-drawer-mcp",
+  "version": "0.2.0",
+  "description": "Westlake Drawer MCP - give your AI agent the Westlake Drawer resource index and curated learning paths. Answers where to look, not what the material says.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Westlake Drawer contributors",
+  "homepage": "https://westlake-drawer.github.io/explore/assistants/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/westlake-drawer/mcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "modelcontextprotocol",
+    "westlake-drawer",
+    "learning-resources",
+    "agent"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "bin": {
+    "westlake-drawer-mcp": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "data",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "tsx --test tests/*.test.ts",
+    "lint": "tsc -p tsconfig.json --noEmit && eslint src tests",
+    "doctor": "node dist/cli.js doctor",
+    "prepublishOnly": "npm run lint && npm run build && npm run test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.12.0",
+    "eslint": "^9.39.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.48.0"
+  }
+}

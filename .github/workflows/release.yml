@@ -1,0 +1,44 @@
+name: Release
+
+# Publishes the npm package when a version tag is pushed.
+# Prerequisite (one-time): enable Trusted Publishing for the package on
+# npmjs.com (package settings -> Publishing), pointing at this workflow.
+# Until then, replace the OIDC block below with NPM_TOKEN auth.
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # npm provenance via OIDC trusted publishing
+      contents: write # create the GitHub release
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: Verify tag matches package version
+        run: |
+          VERSION="v$(node -p "require('./package.json').version")"
+          if [ "refs/tags/$VERSION" != "${{ github.ref }}" ]; then
+            echo "tag ${{ github.ref }} does not match package version $VERSION" >&2
+            exit 1
+          fi
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: CHANGELOG.md
+          generate_release_notes: true

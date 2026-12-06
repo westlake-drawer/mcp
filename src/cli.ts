@@ -10,7 +10,7 @@
  * All protocol output goes to stdout; logs go to stderr.
  */
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
-import {Catalog} from './catalog.js';
+import {Catalog, judgeHealth, type CatalogHealth} from './catalog.js';
 import {DEFAULT_DATA_ORIGIN, loadConfig, type ResolvedConfig} from './config.js';
 import {startHttpServer} from './http.js';
 import {formatSetupReport, runSetup} from './setup.js';
@@ -155,41 +155,63 @@ async function runDoctor(config: ResolvedConfig): Promise<void> {
   process.stdout.write(`ttl         : ${config.ttlSeconds}s\n`);
   process.stdout.write(`offline     : ${config.offline}\n\n`);
 
-  let healthy = true;
-  for (const file of ['search-index.json', 'paths.json'] as const) {
-    const url = `${(config.dataDir ? '' : config.origin).replace(/\/+$/, '')}/${file}`;
-    if (config.dataDir) {
-      const {readFile} = await import('node:fs/promises');
-      try {
-        const data = JSON.parse(await readFile(`${config.dataDir}/${file}`, 'utf8'));
-        const count = file === 'search-index.json' ? data.entries?.length : data.paths?.length;
-        process.stdout.write(`[ok]   ${file}: local file, ${count} items\n`);
-      } catch (error) {
-        healthy = false;
-        process.stdout.write(`[fail] ${file}: ${error instanceof Error ? error.message : String(error)}\n`);
-      }
-      continue;
-    }
+  // Use the exact same Catalog loading and schema validation as the server,
+  // so what doctor reports is what the tools would actually serve.
+  const catalog = new Catalog({...config, quiet: true});
+
+  // In remote mode, force a GET + validate against the origin first and
+  // record how it went (HEAD would not prove the JSON is usable).
+  let remoteNote: string | undefined;
+  if (!config.offline && !config.dataDir) {
     try {
-      const response = await fetch(url, {
-        method: 'HEAD',
-        signal: config.fetchTimeoutMs > 0 ? AbortSignal.timeout(config.fetchTimeoutMs) : undefined,
-      });
-      if (response.ok) {
-        const etag = response.headers.get('etag');
-        process.stdout.write(`[ok]   ${url}${etag ? ` (etag ${etag})` : ''}\n`);
-      } else {
-        process.stdout.write(`[warn] ${url}: HTTP ${response.status}${file === 'paths.json' ? ' (not published on the origin yet; bundled fallback will be used)' : ''}\n`);
-        if (file !== 'paths.json') healthy = false;
-      }
+      await catalog.refresh();
     } catch (error) {
-      process.stdout.write(`[fail] ${url}: ${error instanceof Error ? error.message : String(error)}\n`);
-      if (file !== 'paths.json') healthy = false;
+      remoteNote = error instanceof Error ? error.message : String(error);
+      process.stdout.write(`[warn] origin check failed: ${remoteNote}\n`);
     }
   }
 
-  process.stdout.write(`\n${healthy ? 'All good: the MCP server can start.' : 'Primary data source unreachable; the server will still start with cached or bundled data.'}\n`);
-  process.exit(healthy ? 0 : 1);
+  const slotDegraded = (report: {source: string; stale?: boolean; error?: string}) =>
+    report.source === 'bundled' || report.stale === true || report.error !== undefined;
+
+  let health: CatalogHealth;
+  try {
+    const snapshot = await catalog.get();
+    const lines: Array<[string, string, {source: string; stale?: boolean; error?: string}, string]> = [
+      [
+        'search-index.json',
+        `${snapshot.index.entries.length} entries${snapshot.index.generatedAt ? `, generated ${snapshot.index.generatedAt}` : ''}`,
+        snapshot.reports.index,
+        snapshot.index.entries.length === 0 ? 'index is empty' : '',
+      ],
+      [
+        'paths.json',
+        `${snapshot.paths.paths.length} paths`,
+        snapshot.reports.paths,
+        snapshot.paths.paths.length === 0 ? 'no curated paths' : '',
+      ],
+    ];
+    for (const [file, detail, report, emptyNote] of lines) {
+      const prefix = slotDegraded(report) ? '[warn]' : '[ok]';
+      const stale = report.stale ? ', stale' : '';
+      const extra = report.error ? ` (${report.error})` : '';
+      const empty = emptyNote ? ` [warn] ${emptyNote}` : '';
+      process.stdout.write(`${prefix} ${file}: source=${report.source}${stale}, ${detail}${extra}${empty}\n`);
+    }
+    health = judgeHealth(snapshot, remoteNote);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stdout.write(`[fail] catalog data unusable: ${message}\n`);
+    health = 'failed';
+  }
+
+  const verdict: Record<CatalogHealth, string> = {
+    healthy: 'Healthy: data files loaded and schema-validated; the server can start.',
+    degraded: 'Degraded: the server will start, but it is not serving confirmed-current data (cache or bundled snapshot).',
+    failed: 'Failed: no usable data. Check the data origin (or WD_DATA_DIR contents) and your network, then try again.',
+  };
+  process.stdout.write(`\n${verdict[health]}\n`);
+  process.exit(health === 'failed' ? 1 : 0);
 }
 
 function log(config: ResolvedConfig, message: string): void {

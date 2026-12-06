@@ -10,6 +10,6 @@
 export {Catalog, type CatalogOptions, type CatalogSnapshot, type FileReport} from './catalog.js';
 export {DEFAULT_DATA_ORIGIN, DEFAULT_SITE_ORIGIN, DEFAULT_TTL_SECONDS, loadConfig, type ResolvedConfig} from './config.js';
 export {createServer, SERVER_NAME, type ServerContext} from './server.js';
-export {searchEntries, searchPaths, normalizeQuery, type ScoredEntry, type SearchFilters} from './search.js';
+export {searchEntries, searchPaths, normalizeQuery, type ScoredEntry, type SearchFilters, type SearchOutcome} from './search.js';
 export * from './schema.js';
 export {getVersion} from './version.js';

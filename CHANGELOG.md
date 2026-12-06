@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.2.2 — Unreleased
+
+Stability and retrieval-accuracy round: no new features, no new dependencies.
+
+### Fixed
+
+- **`search_resources.total` now counts matches before `limit`.** The search
+  engine applied `limit` internally, so a query with 20 matches limited to 8
+  reported `total: 8`. It now returns the pre-limit match count, as
+  [docs/tools.md](docs/tools.md) always promised.
+- **Ranking tiers actually separate now.** The intended whole-word >
+  word-prefix > inside-word-substring ordering was broken: the substring
+  branch ran first and swallowed every prefix hit, so "chem" scored the same
+  as an accidental interior match. Tiers are now whole-word (×1.0),
+  word-prefix (×0.6), inside-word substring (×0.5), with tests asserting the
+  gaps.
+- **Queries without usable terms match nothing.** `"   "` or `"!!!"` used to
+  return the first entries with zero scores. They now return `total: 0`, an
+  empty `results`, and a `hint` suggesting what to try; a zero-match query
+  with real terms gets the same treatment.
+- **Chinese bigrams are computed inside contiguous CJK runs.** Previously all
+  CJK characters in a field were pooled, so characters separated by spaces or
+  latin text paired up into accidental grams ("量子 物理" produced "子物理").
+  Single-character Chinese queries, which bigrams cannot represent at all,
+  now fall back to containment instead of silently returning nothing.
+- **`doctor` judges data health the same way the server does.** It probed the
+  origin with HEAD (which proves nothing about JSON validity) and checked
+  `WD_DATA_DIR` files with a bare `JSON.parse`. It now loads data through the
+  exact same Catalog pipeline as the server — GET plus full schema
+  validation — skips remote probes in `WD_OFFLINE=1` mode, and reports
+  **Healthy / Degraded / Failed** (exit 1 only on Failed) instead of "All
+  good" next to warnings.
+- **`refresh_cache` no longer claims success when it fell back.** It always
+  reported `refreshed: true`, even when a file came from the bundled
+  snapshot. The response now carries `status: "ok" | "degraded"` plus a
+  `hint` naming the fallback (`refreshed` stays for compatibility).
+- MCPB manifest runtime minimum aligned with the package `engines` field
+  (`>=18.0.0` → `>=18.17`).
+
+### Tests
+
+- 52 offline tests (up from 39): schema rejections for malformed, empty, and
+  type-broken data files; loading failure when remote, cache, and bundled
+  snapshots are all invalid; health-classification unit tests; ranking-tier
+  separation; bigram segmentation; single-CJK-character queries; empty-query
+  rejection; pre-limit `total`; and honest URL fallback for learning-path
+  steps missing from the index.
+
 ## 0.2.1 — 2026-12-05
 
 ### Changed

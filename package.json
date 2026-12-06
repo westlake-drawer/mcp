@@ -1,6 +1,6 @@
 {
   "name": "westlake-drawer-mcp",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Westlake Knowledge MCP - knowledge infrastructure for AI agents. Serves the Westlake Drawer resource index and curated learning paths over MCP. Answers where to look, not what the material says.",
   "type": "module",
   "license": "MIT",

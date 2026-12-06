@@ -8,7 +8,7 @@ import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import type {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {Catalog} from '../src/catalog.js';
 import {createServer} from '../src/server.js';
-import {fixtureSnapshotFiles} from './fixtures.js';
+import {fixtureEntries, fixturePaths, fixtureSnapshotFiles} from './fixtures.js';
 
 async function setup(): Promise<{client: Client; server: McpServer; dir: string}> {
   const dir = await mkdtemp(path.join(tmpdir(), 'wdmcp-tools-'));
@@ -55,14 +55,44 @@ test('server exposes the five tools with schemas', async () => {
   }
 });
 
-test('search_resources returns absolute URLs and scores', async () => {
+test('search_resources returns absolute URLs, scores, and pre-limit total', async () => {
   const {client, server, dir} = await setup();
   try {
     const output = await callJson(client, 'search_resources', {query: 'calculus'});
+    assert.equal(output.total, 1);
     assert.equal(output.results.length, 1);
     assert.equal(output.results[0].url, 'https://site.test/notes/math/calculus/');
     assert.ok(output.results[0].score > 0);
     assert.equal(output.results[0].subject, 'Mathematics');
+  } finally {
+    await client.close();
+    await server.close();
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('search_resources total is not truncated by limit', async () => {
+  const {client, server, dir} = await setup();
+  try {
+    const output = await callJson(client, 'search_resources', {query: 'a', limit: 2});
+    assert.equal(output.results.length, 2);
+    assert.ok(output.total >= output.results.length, `total ${output.total} truncated by limit`);
+  } finally {
+    await client.close();
+    await server.close();
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('search_resources rejects queries without usable terms', async () => {
+  const {client, server, dir} = await setup();
+  try {
+    for (const query of ['   ', '!!!']) {
+      const output = await callJson(client, 'search_resources', {query});
+      assert.equal(output.total, 0, `query "${query}" should match nothing`);
+      assert.deepEqual(output.results, []);
+      assert.match(output.hint, /no usable search terms/);
+    }
   } finally {
     await client.close();
     await server.close();
@@ -91,6 +121,33 @@ test('get_learning_path reports not-found honestly', async () => {
     const output = await callJson(client, 'get_learning_path', {goal: 'underwater basket weaving'});
     assert.equal(output.found, false);
     assert.match(output.hint, /No curated path matched/);
+  } finally {
+    await client.close();
+    await server.close();
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('get_learning_path falls back to the raw URL for steps missing from the index', async () => {
+  const {client, server, dir} = await setup();
+  try {
+    // Overwrite paths.json with a path referencing an unknown resource.
+    const broken = {
+      paths: [
+        {
+          id: 'broken-path',
+          title: 'Broken path',
+          keywords: ['broken'],
+          steps: [{url: '/notes/nowhere/'}],
+        },
+      ],
+    };
+    await writeFile(path.join(dir, 'paths.json'), JSON.stringify(broken), 'utf8');
+
+    const output = await callJson(client, 'get_learning_path', {goal: 'broken'});
+    assert.equal(output.found, true);
+    assert.equal(output.paths[0].steps[0].title, '/notes/nowhere/'); // no invented title
+    assert.equal(output.paths[0].steps[0].url, 'https://site.test/notes/nowhere/');
   } finally {
     await client.close();
     await server.close();
@@ -138,12 +195,63 @@ test('refresh_cache reports data provenance', async () => {
   try {
     const output = await callJson(client, 'refresh_cache');
     assert.equal(output.refreshed, true);
+    assert.equal(output.status, 'ok'); // dataDir mode: both files schema-validated from disk
     assert.equal(output.index.source, 'dir');
     assert.equal(output.index.entries, 4);
     assert.equal(output.paths.count, 2);
+    assert.equal(output.hint, undefined);
   } finally {
     await client.close();
     await server.close();
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('refresh_cache reports degraded when a file falls back to the bundled snapshot', async () => {
+  const {refreshCache} = await import('../src/tools.js');
+  const parsed = JSON.parse(fixtureSnapshotFiles().index) as {generatedAt?: string};
+  const output = refreshCache(
+    {
+      index: {...parsed, entries: fixtureEntries},
+      paths: {paths: fixturePaths},
+      reports: {
+        index: {file: 'index', source: 'bundled', error: 'network down'},
+        paths: {file: 'paths', source: 'bundled', error: 'offline mode'},
+      },
+    },
+    'https://site.test',
+  );
+  assert.equal(output.refreshed, true);
+  assert.equal(output.status, 'degraded');
+  assert.match(output.hint, /fell back/);
+  assert.equal(output.index.source, 'bundled');
+  assert.equal(output.index.error, 'network down');
+});
+
+test('refresh_cache over MCP reports degraded end-to-end when offline', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'wdmcp-degraded-'));
+  try {
+    const files = fixtureSnapshotFiles();
+    await writeFile(path.join(dir, 'search-index.json'), files.index, 'utf8');
+    await writeFile(path.join(dir, 'paths.json'), files.paths, 'utf8');
+
+    // Offline with no cache: refresh() can only fall back to the bundle.
+    const catalog = new Catalog({offline: true, cacheDir: '', bundledDir: dir, quiet: true});
+    const server = createServer({catalog, siteOrigin: 'https://site.test'});
+    const client = new Client({name: 'test-client', version: '0.0.0'});
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const output = await callJson(client, 'refresh_cache');
+      assert.equal(output.refreshed, true);
+      assert.equal(output.status, 'degraded');
+      assert.match(output.hint, /fell back/);
+      assert.equal(output.index.source, 'bundled');
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  } finally {
     await rm(dir, {recursive: true, force: true});
   }
 });

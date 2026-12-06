@@ -68,11 +68,22 @@ function entryFields(entry: IndexEntry): FieldSet {
 }
 
 function cjkBigrams(text: string): Set<string> {
-  const chars = [...text].filter((ch) => CJK_RE.test(ch));
+  // Bigrams are computed inside contiguous CJK runs only, so characters
+  // separated by spaces or latin text never pair up into accidental grams.
   const grams = new Set<string>();
-  for (let i = 0; i + 1 < chars.length; i++) {
-    grams.add(chars[i]! + chars[i + 1]!);
+  let run = '';
+  const flush = () => {
+    const chars = [...run];
+    for (let i = 0; i + 1 < chars.length; i++) {
+      grams.add(chars[i]! + chars[i + 1]!);
+    }
+    run = '';
+  };
+  for (const ch of text) {
+    if (CJK_RE.test(ch)) run += ch;
+    else flush();
   }
+  flush();
   return grams;
 }
 
@@ -100,14 +111,15 @@ function scoreTerm(term: string, fields: FieldSet): number {
         best = Math.max(best, FIELD_WEIGHTS[key]);
         continue;
       }
-      if (text.includes(term)) {
-        // Substring inside a word: decent but weaker.
-        best = Math.max(best, FIELD_WEIGHTS[key] * 0.75);
+      // Word-prefix match ("calc" -> "calculus"): a real head-start hit,
+      // ranks above a match buried inside a word.
+      if (term.length >= 3 && words.some((word) => word.startsWith(term))) {
+        best = Math.max(best, FIELD_WEIGHTS[key] * 0.6);
         continue;
       }
-      // Word-prefix match ("calc" -> "calculus" when substring somehow missed), weakest.
-      if (term.length >= 3 && words.some((word) => word.startsWith(term))) {
-        best = Math.max(best, FIELD_WEIGHTS[key] * 0.4);
+      // Substring inside a word ("ctor" -> "vector"): weakest latin signal.
+      if (text.includes(term)) {
+        best = Math.max(best, FIELD_WEIGHTS[key] * 0.5);
       }
     }
     return best;
@@ -115,7 +127,16 @@ function scoreTerm(term: string, fields: FieldSet): number {
 
   // CJK term: bigram coverage weighted by field weight.
   const grams = cjkBigrams(term);
-  if (grams.size === 0) return 0;
+  if (grams.size === 0) {
+    // Single CJK character: bigrams cannot represent it, so fall back to
+    // substring containment and let one-character queries still work.
+    for (const key of Object.keys(fields.text) as (keyof typeof FIELD_WEIGHTS)[]) {
+      if (fields.text[key]!.includes(term)) {
+        best = Math.max(best, FIELD_WEIGHTS[key] * 0.5);
+      }
+    }
+    return best;
+  }
   const bag = withBigrams(fields);
   for (const [key, fieldGrams] of bag.bigrams ?? []) {
     let covered = 0;
@@ -139,18 +160,25 @@ export function matchesFilters(entry: IndexEntry, filters: SearchFilters | undef
   return true;
 }
 
+export interface SearchOutcome {
+  /** Matches after ranking, before `limit` is applied. */
+  total: number;
+  results: ScoredEntry[];
+}
+
 /**
  * Weighted search across index entries.
  *
  * Semantics: every term must match (AND); if that yields nothing,
  * fall back to ranking entries that match any term (OR).
+ * A query with no usable terms (e.g. "" or "!!!") matches nothing.
  */
-export function searchEntries(entries: IndexEntry[], query: string, options: SearchOptions = {}): ScoredEntry[] {
+export function searchEntries(entries: IndexEntry[], query: string, options: SearchOptions = {}): SearchOutcome {
   const {terms} = normalizeQuery(query);
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 8), 1), 25);
   const eligible = entries.filter((entry) => matchesFilters(entry, options.filters));
   if (terms.length === 0) {
-    return eligible.slice(0, limit).map((entry) => ({entry, score: 0}));
+    return {total: 0, results: []};
   }
 
   const scored = eligible.map((entry) => {
@@ -168,15 +196,18 @@ export function searchEntries(entries: IndexEntry[], query: string, options: Sea
   const allTerms = scored.filter((item) => item.matchedTerms === terms.length && item.score > 0);
   const pool = allTerms.length > 0 ? allTerms : scored.filter((item) => item.score > 0);
 
-  return pool
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        a.entry.title.length - b.entry.title.length ||
-        a.entry.title.localeCompare(b.entry.title),
-    )
-    .slice(0, limit)
-    .map(({entry, score}) => ({entry, score: Math.round(score * 100) / 100}));
+  const ranked = pool.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.entry.title.length - b.entry.title.length ||
+      a.entry.title.localeCompare(b.entry.title),
+  );
+  return {
+    total: ranked.length,
+    results: ranked
+      .slice(0, limit)
+      .map(({entry, score}) => ({entry, score: Math.round(score * 100) / 100})),
+  };
 }
 
 /** Pick the description matching the query language (CJK query -> Chinese description). */

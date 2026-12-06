@@ -151,7 +151,7 @@ Node.js 18.17+ (npx users download the package automatically; MCPB users need no
 npm run build && npm test
 ```
 
-39 offline tests: search ranking (English/Chinese/prefix/filters), catalog fallbacks (remote → cache → bundled, ETag 304, malformed payloads), setup auto-registration (merge/backup/idempotence/dry-run/Windows wrapper), and MCP integration over in-memory and real HTTP transports. No test touches the network.
+52 offline tests: search ranking (English/Chinese, ranking tiers, bigram segmentation, filters), catalog fallbacks (remote → cache → bundled, ETag 304, schema validation, malformed payloads), health classification, setup auto-registration (merge/backup/idempotence/dry-run/Windows wrapper), and MCP integration over in-memory and real HTTP transports. No test touches the network.
 
 ## Known limitations
 

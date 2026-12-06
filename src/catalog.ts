@@ -28,6 +28,24 @@ function moduleDir(): string {
 
 export type FileSource = 'remote' | 'cache' | 'bundled' | 'dir';
 
+export type CatalogHealth = 'healthy' | 'degraded' | 'failed';
+
+/**
+ * Judge snapshot health the way the server experiences it: `failed` means no
+ * snapshot could be loaded at all (caller handles the thrown case), `degraded`
+ * means data is served from the bundled snapshot or a stale cache, and
+ * `healthy` means every file came straight from a validated remote/local-dir
+ * read (or a fresh, never-failed cache). `remoteNote` is the error from an
+ * attempted origin revalidation, if one was tried and failed.
+ */
+export function judgeHealth(snapshot: CatalogSnapshot, remoteNote?: string): CatalogHealth {
+  const degraded = (report: FileReport): boolean =>
+    report.source === 'bundled' || report.stale === true || report.error !== undefined;
+  if (degraded(snapshot.reports.index) || degraded(snapshot.reports.paths)) return 'degraded';
+  if (remoteNote !== undefined) return 'degraded';
+  return 'healthy';
+}
+
 export interface FileReport {
   file: SlotName;
   source: FileSource;

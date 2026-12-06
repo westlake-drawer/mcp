@@ -6,10 +6,12 @@ within one result set.
 
 ## `search_resources`
 
-Weighted search over the resource index. Ranking: whole-word title match >
-substring > word-prefix; CJK queries are matched via character bigram coverage
-over all fields, so Chinese queries find English-titled resources and vice
-versa. Queries containing CJK get `descriptionZh` in the output.
+Weighted search over the resource index. Ranking tiers, strongest first:
+whole-word match > word-prefix match ("chem" → "chemistry") > inside-word
+substring ("mist" → "chemistry"). CJK queries are matched via character
+bigram coverage over all fields (computed inside contiguous Chinese runs),
+so Chinese queries find English-titled resources and vice versa. Queries
+containing CJK get `descriptionZh` in the output.
 
 | Parameter | Type | Notes |
 | --- | --- | --- |
@@ -21,7 +23,10 @@ versa. Queries containing CJK get `descriptionZh` in the output.
 
 Semantics: every term must match (AND); when nothing matches all terms, the
 best any-term (OR) matches are returned instead. The response reports
-`total` (after ranking, before `limit`) and per-result `score`.
+`total` (the number of matches after ranking, before `limit`) and per-result
+`score`. A query with no usable terms (empty, whitespace, or pure symbols)
+matches nothing: `total` is 0, `results` is empty, and a `hint` explains what
+to try instead.
 
 ```json
 {
@@ -70,7 +75,10 @@ groups (`Course Notes`, `Tools`), and the index `generatedAt` timestamp.
 
 No parameters. Forces revalidation of both data files right now and reports,
 per file: source (`remote` / `cache` / `bundled` / `dir`), `fetchedAt`, and the
-last error if a fallback was used. Useful after the site publishes new data.
+last error if a fallback was used. The top-level `status` is `ok` when every
+file came from a confirmed read, and `degraded` (plus a `hint`) when any file
+fell back to a stale cache or the bundled snapshot — so an agent never mistakes
+old data for a successful refresh. Useful after the site publishes new data.
 
 ## Resources
 

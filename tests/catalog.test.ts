@@ -3,8 +3,8 @@ import {test} from 'node:test';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {Catalog} from '../src/catalog.js';
-import {fixtureSnapshotFiles} from './fixtures.js';
+import {Catalog, judgeHealth, type CatalogSnapshot, type FileReport} from '../src/catalog.js';
+import {fixtureEntries, fixturePaths, fixtureSnapshotFiles} from './fixtures.js';
 
 async function withTempDir(): Promise<string> {
   return mkdtemp(path.join(tmpdir(), 'wdmcp-test-'));
@@ -171,4 +171,112 @@ test('invalid remote payload is rejected and falls back to bundled', async () =>
   } finally {
     await rm(bundledDir, {recursive: true, force: true});
   }
+});
+
+test('dataDir files that are not JSON fail loudly', async () => {
+  const dir = await withTempDir();
+  try {
+    await writeFile(path.join(dir, 'search-index.json'), '{not json', 'utf8');
+    await writeFile(path.join(dir, 'paths.json'), fixtureSnapshotFiles().paths, 'utf8');
+
+    const catalog = new Catalog({dataDir: dir, quiet: true});
+    await assert.rejects(catalog.get(), /Unexpected token|JSON/);
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('dataDir entries violating the schema are rejected, not served', async () => {
+  const dir = await withTempDir();
+  try {
+    // Each entry needs string "title" and "url"; 42 is neither.
+    await writeFile(path.join(dir, 'search-index.json'), '{"entries": [{"title": 42}]}', 'utf8');
+    await writeFile(path.join(dir, 'paths.json'), fixtureSnapshotFiles().paths, 'utf8');
+
+    const catalog = new Catalog({dataDir: dir, quiet: true});
+    await assert.rejects(catalog.get(), (error: unknown) => {
+      assert.equal((error as {name?: string}).name, 'DataFormatError');
+      assert.match((error as Error).message, /title/);
+      return true;
+    });
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('dataDir index with zero entries is rejected by the schema', async () => {
+  const dir = await withTempDir();
+  try {
+    await writeFile(path.join(dir, 'search-index.json'), '{"entries": []}', 'utf8');
+    await writeFile(path.join(dir, 'paths.json'), fixtureSnapshotFiles().paths, 'utf8');
+
+    const catalog = new Catalog({dataDir: dir, quiet: true});
+    await assert.rejects(catalog.get(), /no entries/);
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('when remote, cache, and bundled snapshots are all invalid, loading fails', async () => {
+  const bundledDir = await withTempDir();
+  try {
+    await writeFile(path.join(bundledDir, 'search-index.json'), '{"entries": [{"title": 42}]}', 'utf8');
+    await writeFile(path.join(bundledDir, 'paths.json'), '{"paths": [{"id": 1}]}', 'utf8');
+
+    const catalog = new Catalog({
+      origin: 'https://fake.example',
+      cacheDir: '',
+      fetchImpl: async () => jsonResponse('{"entries": "nope"}'),
+      bundledDir,
+      quiet: true,
+    });
+    await assert.rejects(catalog.get(), (error: unknown) => {
+      assert.equal((error as {name?: string}).name, 'DataFormatError');
+      return true;
+    });
+  } finally {
+    await rm(bundledDir, {recursive: true, force: true});
+  }
+});
+
+test('judgeHealth separates healthy, degraded, and remote-unconfirmed snapshots', async () => {
+  const files = fixtureSnapshotFiles();
+  const index = JSON.parse(files.index) as {generatedAt?: string};
+  const snapshot = (indexReport: FileReport, pathsReport: FileReport): CatalogSnapshot => ({
+    index: {...index, entries: fixtureEntries},
+    paths: {paths: fixturePaths},
+    reports: {index: indexReport, paths: pathsReport},
+  });
+
+  // Both files straight from a validated remote read: healthy.
+  assert.equal(
+    judgeHealth(snapshot({file: 'index', source: 'remote'}, {file: 'paths', source: 'remote'})),
+    'healthy',
+  );
+
+  // Local dir read with valid schema: healthy.
+  assert.equal(judgeHealth(snapshot({file: 'index', source: 'dir'}, {file: 'paths', source: 'dir'})), 'healthy');
+
+  // A file fell back to the bundled snapshot: degraded.
+  assert.equal(
+    judgeHealth(
+      snapshot({file: 'index', source: 'remote'}, {file: 'paths', source: 'bundled', error: 'HTTP 404'}),
+    ),
+    'degraded',
+  );
+
+  // Stale cache: degraded.
+  assert.equal(
+    judgeHealth(snapshot({file: 'index', source: 'cache', stale: true}, {file: 'paths', source: 'remote'})),
+    'degraded',
+  );
+
+  // Fresh cache but the origin could not be confirmed this run: degraded.
+  assert.equal(
+    judgeHealth(
+      snapshot({file: 'index', source: 'cache'}, {file: 'paths', source: 'cache'}),
+      'fetch failed',
+    ),
+    'degraded',
+  );
 });

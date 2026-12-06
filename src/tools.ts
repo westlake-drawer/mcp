@@ -12,15 +12,23 @@ export function searchResources(
   siteOrigin: string,
   args: {query: string; subject?: string; course?: string; kind?: string; limit?: number},
 ) {
-  const {hasCjk} = normalizeQuery(args.query);
-  const scored = searchEntries(snapshot.index.entries, args.query, {
+  const {hasCjk, terms} = normalizeQuery(args.query);
+  const search = searchEntries(snapshot.index.entries, args.query, {
     limit: args.limit,
     filters: {subject: args.subject, course: args.course, kind: args.kind},
   });
   return {
     query: args.query,
-    total: scored.length,
-    results: scored.map(({entry, score}) => formatEntry(entry, siteOrigin, hasCjk, score)),
+    total: search.total,
+    results: search.results.map(({entry, score}) => formatEntry(entry, siteOrigin, hasCjk, score)),
+    ...(search.total === 0
+      ? {
+          hint:
+            terms.length === 0
+              ? 'The query has no usable search terms. Try keywords like "linear algebra" or "线性代数".'
+              : 'No resources matched. Try fewer or more common terms, or call list_majors to browse subjects.',
+        }
+      : {}),
   };
 }
 
@@ -144,8 +152,24 @@ export function listMajors(snapshot: CatalogSnapshot) {
 export function refreshCache(snapshot: CatalogSnapshot, siteOrigin: string) {
   const indexReport = snapshot.reports.index;
   const pathsReport = snapshot.reports.paths;
+  const degraded =
+    indexReport.source === 'bundled' ||
+    pathsReport.source === 'bundled' ||
+    indexReport.stale === true ||
+    pathsReport.stale === true ||
+    indexReport.error !== undefined ||
+    pathsReport.error !== undefined;
   return {
+    // The re-fetch itself always ran; `status` says whether it actually
+    // improved the data or a file fell back to cache/the bundled snapshot.
     refreshed: true,
+    status: degraded ? 'degraded' : 'ok',
+    ...(degraded
+      ? {
+          hint:
+            'At least one data file could not be refreshed from the origin; the per-file entries above say which one fell back and why.',
+        }
+      : {}),
     index: {
       source: indexReport.source,
       error: indexReport.error,

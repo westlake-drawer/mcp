@@ -87,7 +87,7 @@ const manifest = {
   keywords: ['education', 'knowledge', 'learning', 'westlake', 'notes'],
   compatibility: {
     platforms: ['darwin', 'win32', 'linux'],
-    runtimes: {node: '>=18.0.0'},
+    runtimes: {node: '>=18.17'},
   },
 };
 writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
